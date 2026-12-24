@@ -1,5 +1,5 @@
 import { initialState, respond, type DialogueState } from "@/lib/dialogue";
-import type { LanguageId } from "@/lib/languages";
+import { isLanguageId, type LanguageId } from "@/lib/languages";
 import { sampleCalls } from "@/lib/samples";
 import { englishForSample } from "@/lib/scenarios";
 
@@ -10,9 +10,14 @@ export type Call = { id: string; language: LanguageId; topic: string | null; out
 const KEY = "kasa-calls-v1";
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
+/** Storage can hold calls from an older version. One bad entry must not take the dashboard down. */
+const isCall = (c: Partial<Call> | null): c is Call =>
+  Boolean(c && typeof c.id === "string" && typeof c.state === "string" && isLanguageId(c.language) && Number.isFinite(c.createdAt) && Array.isArray(c.messages) && c.messages.length && c.messages.every((m) => m && typeof m.text === "string" && Number.isFinite(m.createdAt)));
+
 function load(): Call[] {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    return Array.isArray(saved) ? saved.filter(isCall) : [];
   } catch {
     return [];
   }

@@ -1,4 +1,4 @@
-import { levelOf, unlockAudio } from "./audio";
+import { levelOf, openAudio } from "./audio";
 
 const RATE = 16_000;
 const MAX_MS = 15_000;
@@ -26,7 +26,7 @@ function encodeWav(pcm: Float32Array) {
 
 /** 16 kHz mono WAV is what the recogniser is tuned for. */
 async function toWav(recording: Blob) {
-  const decoded = await unlockAudio().decodeAudioData(await recording.arrayBuffer());
+  const decoded = await openAudio().decodeAudioData(await recording.arrayBuffer());
   const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * RATE)), RATE);
   const source = offline.createBufferSource();
   source.buffer = decoded;
@@ -39,7 +39,7 @@ export type Recording = { level: () => number; stop: () => void; cancel: () => v
 
 /** Records until the caller pauses, taps stop, or 15 seconds pass. */
 export async function record(): Promise<Recording> {
-  const context = unlockAudio();
+  const context = openAudio();
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   const input = context.createMediaStreamSource(stream);
   const meter = context.createAnalyser();

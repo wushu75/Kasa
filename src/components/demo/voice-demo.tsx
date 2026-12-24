@@ -7,7 +7,7 @@ import { VoiceWeave } from "@/components/voice-weave";
 import type { TransferDetail } from "@/lib/dialogue";
 import { LANGUAGES, type LanguageId } from "@/lib/languages";
 import { greetingFor } from "@/lib/phrases";
-import { CONFIRM_ANSWERS, SCENARIOS, type ScenarioId } from "@/lib/scenarios";
+import { CONFIRM_ANSWERS, SCENARIOS, type Scenario, type ScenarioId } from "@/lib/scenarios";
 import { cn } from "@/lib/utils";
 import { TOPIC_LABELS } from "@/lib/topics";
 import { useCall, type Status } from "./use-call";
@@ -65,6 +65,7 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
   const [draft, setDraft] = useState("");
   const [showEnglish, setShowEnglish] = useState(true);
   const input = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
   /** Follow new messages, unless the reader has scrolled up to look back. */
   const follow = useRef(true);
@@ -100,6 +101,13 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
     call.send(text);
   };
 
+  const play = (scenario: Scenario) => {
+    void call.playScenario(scenario);
+    // On a short screen the lower samples sit below the call, so bring the call into view.
+    const box = panel.current?.getBoundingClientRect();
+    if (box && (box.top < 0 || box.bottom > innerHeight)) panel.current?.scrollIntoView({ block: box.height > innerHeight ? "start" : "nearest", behavior: "smooth" });
+  };
+
   const sendDraft = () => {
     send(draft);
     setDraft("");
@@ -128,7 +136,7 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
       <button
         key={s.id}
         type="button"
-        onClick={() => void call.playScenario(s)}
+        onClick={() => play(s)}
         aria-pressed={call.scenarioId === s.id}
         className="group flex min-h-14 items-center gap-3 rounded-md border bg-card px-3 py-2.5 text-left transition-colors hover:border-leaf hover:bg-muted aria-pressed:border-leaf aria-pressed:bg-secondary"
       >
@@ -171,7 +179,7 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
         </p>
       </div>
 
-      <section aria-label="Call with Kasa" className="flex h-[min(44rem,calc(100dvh-15.5rem))] min-h-[32rem] min-w-0 flex-col overflow-hidden rounded-xl bg-forest text-white lg:h-[min(46rem,calc(100dvh-12rem))]">
+      <section ref={panel} aria-label="Call with Kasa" className="flex scroll-my-3 h-[min(44rem,calc(100dvh-15.5rem))] min-h-[32rem] min-w-0 flex-col overflow-hidden rounded-xl bg-forest text-white lg:sticky lg:top-3 lg:self-start lg:h-[min(46rem,calc(100dvh-12rem))]">
         <header className="flex items-center gap-3 border-b border-white/15 px-4 py-3 sm:px-6">
           <div className="min-w-0 flex-1">
             <p className="truncate font-semibold">Kasa MoMo support</p>
