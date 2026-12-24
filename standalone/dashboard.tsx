@@ -16,7 +16,7 @@ import { allCalls, clearLive, findCall } from "./store";
 const chip = "inline-flex h-10 shrink-0 items-center rounded-md border border-input px-3.5 text-sm font-semibold hover:bg-muted aria-pressed:border-forest aria-pressed:bg-forest aria-pressed:text-white";
 const PAGE = 15;
 
-export function Dashboard({ callId, onCallClosed }: { callId: string | null; onCallClosed: () => void }) {
+export function Dashboard({ callId, onOpenCall, onCallClosed }: { callId: string | null; onOpenCall: (id: string) => void; onCallClosed: () => void }) {
   const [liveOnly, setLiveOnly] = useState(false);
   const [language, setLanguage] = useState<LanguageId | null>(null);
   const [shown, setShown] = useState(PAGE);
@@ -89,7 +89,15 @@ export function Dashboard({ callId, onCallClosed }: { callId: string | null; onC
               const l = getLanguage(c.language);
               return (
                 <li key={c.id}>
-                  <a href={`#call-${c.id}`} className="group relative grid gap-x-5 gap-y-2 py-4 pr-8 pl-1 transition-colors hover:bg-muted md:grid-cols-[8.5rem_minmax(0,1fr)] md:items-center md:pr-10 md:pl-3 lg:grid-cols-[8.5rem_minmax(0,1fr)_13rem_14rem]">
+                  <a
+                    href={`#call-${c.id}`}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                      e.preventDefault();
+                      onOpenCall(c.id);
+                    }}
+                    className="group relative grid gap-x-5 gap-y-2 py-4 pr-8 pl-1 transition-colors hover:bg-muted md:grid-cols-[8.5rem_minmax(0,1fr)] md:items-center md:pr-10 md:pl-3 lg:grid-cols-[8.5rem_minmax(0,1fr)_13rem_14rem]"
+                  >
                     <span className="flex items-center justify-between gap-2 text-sm text-muted-foreground md:block">{formatWhen(new Date(c.createdAt))}<span className="md:block md:font-semibold md:text-foreground">{l.name}</span></span>
                     <span lang={l.htmlLang} className="min-w-0 font-medium md:truncate">{c.messages[0]?.text}</span>
                     <span className="text-sm text-muted-foreground">{c.topic ? TOPIC_LABELS[c.topic] : "Other"}, {c.messages.length} lines</span>

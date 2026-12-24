@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { stopSpeaking } from "@/lib/client/audio";
@@ -14,6 +14,17 @@ export function CallPanel({ title, meta, onClosed, children }: { title: string; 
     stopSpeaking();
     setOpen(false);
   };
+  // Leave even if the browser never reports the end of the slide-out animation.
+  const finish = useRef(onClosed);
+  useEffect(() => {
+    finish.current = onClosed;
+  });
+  useEffect(() => {
+    if (open) return;
+    const timer = setTimeout(() => finish.current(), 220);
+    return () => clearTimeout(timer);
+  }, [open]);
+
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && close()}>
       <Dialog.Portal>
@@ -27,7 +38,6 @@ export function CallPanel({ title, meta, onClosed, children }: { title: string; 
             e.preventDefault();
             opener.current?.focus({ preventScroll: true });
           }}
-          onAnimationEnd={(e) => !open && e.target === e.currentTarget && onClosed()}
           className="fixed inset-y-0 right-0 z-50 flex w-full flex-col bg-background shadow-2xl outline-none data-[state=closed]:animate-panel-out data-[state=open]:animate-panel-in sm:max-w-xl"
         >
           <header className="shrink-0 bg-forest px-4 pt-3 pb-5 text-white sm:px-6">

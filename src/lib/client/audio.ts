@@ -17,8 +17,17 @@ let generation = 0;
 let deviceSpeaking = false;
 let devicePrimed = false;
 
-/** Call from a click or tap, so browsers allow sound later on. */
+/** Call from a click or tap, so browsers allow sound later on. Never throws: a call must run without sound too. */
 export function unlockAudio() {
+  try {
+    openAudio();
+  } catch (error) {
+    console.warn("Sound is not available", error);
+  }
+}
+
+/** Like unlockAudio, but throws when the browser has no sound. */
+export function openAudio() {
   context ??= new AudioContext();
   if (!analyser) {
     analyser = context.createAnalyser();
@@ -68,7 +77,7 @@ function halt() {
 async function playNatural(messageId: string, stale: () => boolean, onStart?: () => void) {
   const response = await fetch(`/api/speak/${messageId}`).catch(() => null);
   if (!response || response.status !== 200) return false;
-  const ctx = unlockAudio();
+  const ctx = openAudio();
   const buffer = await ctx.decodeAudioData(await response.arrayBuffer()).catch(() => null);
   if (!buffer || stale()) return false;
   await new Promise<void>((resolve) => {
@@ -166,7 +175,7 @@ export async function speak(line: Spoken, language: Language, onStart?: (voice: 
   stopSpeaking();
   const mine = generation;
   const stale = () => mine !== generation;
-  const used = await speakWithBestVoice(line, language, stale, onStart);
+  const used = await speakWithBestVoice(line, language, stale, onStart).catch((): VoiceUsed => "none");
   return stale() ? "stopped" : used;
 }
 

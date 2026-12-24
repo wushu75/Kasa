@@ -34,8 +34,15 @@ function App() {
     else scrollTo({ top: 0, behavior: "instant" });
   }, [hash]);
 
+  // The page changes first and the address follows, so a viewer that blocks address changes cannot stop a call opening or closing.
+  const openCall = (id: string) => {
+    setHash(`call-${id}`);
+    location.hash = `call-${id}`;
+  };
+
   const closeCall = () => {
-    if (cameFromList.current) history.back();
+    setHash("dashboard");
+    if (cameFromList.current && onDashboard(readHash())) history.back();
     else location.replace("#dashboard");
   };
 
@@ -57,7 +64,7 @@ function App() {
     return (
       <>
         <SiteHeader />
-        <main className="wrap flex-1 py-8 lg:py-10"><Dashboard callId={view === "call" ? rest.join("-") : null} onCallClosed={closeCall} /></main>
+        <main className="wrap flex-1 py-8 lg:py-10"><Dashboard callId={view === "call" ? rest.join("-") : null} onOpenCall={openCall} onCallClosed={closeCall} /></main>
         <SiteFooter />
       </>
     );
