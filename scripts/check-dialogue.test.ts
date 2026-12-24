@@ -21,11 +21,12 @@ for (const language of LANGUAGE_IDS) {
     test(`${language}: ${scenario.id} sample call works`, () => {
       const turns = call(language, scenario.lines[language]);
       const last = turns.at(-1)!;
-      assert.equal(turns[0].topic, scenario.id === "greeting" ? null : scenario.id);
-      assert.equal(last.outcome, scenario.id === "agent" ? "handoff" : scenario.id === "greeting" ? "open" : "resolved");
-      if (scenario.id === "greeting") assert.equal(last.reply.text, greetingFor(language).text);
+      assert.ok(turns.length > 1, "a sample is a conversation, not one question");
+      assert.equal(turns.find((t) => t.topic)?.topic ?? null, scenario.id === "greeting" ? null : scenario.id);
+      assert.equal(last.outcome, scenario.id === "agent" ? "handoff" : "resolved");
+      if (scenario.id === "greeting") assert.equal(turns[0].reply.text, greetingFor(language).text);
       if (language !== "eng") for (const line of scenario.lines[language]) assert.doesNotMatch(englishForSample(language, line)!, /[{}]/);
-      assert.doesNotMatch(last.reply.text, /[{}]/);
+      for (const t of turns) assert.doesNotMatch(t.reply.text, /[{}]/);
       if (scenario.id === "send") {
         const { name } = turns[0].detail!;
         assert.ok(scenario.lines[language][0].includes(name));

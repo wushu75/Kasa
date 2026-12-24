@@ -15,6 +15,12 @@ type Reply = { conversationId: string; customer: Omit<Line, "role">; agent: Omit
 /** Long enough to read "Kasa is thinking…", short enough to feel quick. */
 const THINKING_MS = 1100;
 
+/** A breath between one sample turn and the next. */
+const BETWEEN_TURNS_MS = 700;
+
+/** With no voice, leave time to read a reply before the sample caller answers. */
+const readingTime = (text: string) => Math.min(3200, 900 + text.split(/\s+/).length * 90);
+
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function useCall(initialLanguage: LanguageId, speechReady: boolean) {
@@ -29,11 +35,15 @@ export function useCall(initialLanguage: LanguageId, speechReady: boolean) {
   const [outcome, setOutcome] = useState<string | null>(null);
 
   const [scenarioId, setScenarioId] = useState<ScenarioId | null>(null);
+  /** A sample call has played to its end, and the caller's side is now free to take over. */
+  const [sampleEnded, setSampleEnded] = useState(false);
 
   const language = getLanguage(languageId);
   const conversationId = useRef<string | null>(null);
   /** Goes up whenever the current activity is interrupted; stale work checks it and stops. */
   const run = useRef(0);
+  /** Lines already saved to the call but not on screen yet. An interruption shows them at once, so none go missing. */
+  const unshown = useRef<Line[]>([]);
   const mic = useRef<{ stop: () => void; cancel: () => void; level?: () => number } | null>(null);
 
   const interrupt = useCallback(() => {
@@ -41,9 +51,13 @@ export function useCall(initialLanguage: LanguageId, speechReady: boolean) {
     mic.current?.cancel();
     mic.current = null;
     stopSpeaking();
+    const rest = unshown.current;
+    unshown.current = [];
+    if (rest.length) setLines((l) => [...l, ...rest]);
     setPartial("");
     setPlayingId(null);
     setScenarioId(null);
+    setSampleEnded(false);
     setStatus("idle");
     return run.current;
   }, []);
@@ -72,7 +86,7 @@ export function useCall(initialLanguage: LanguageId, speechReady: boolean) {
   /** Speak a line. Returns false when something interrupted it. */
   const say = useCallback(async (line: Line, token: number) => {
     const used = await speak(line, language, () => token === run.current && setPlayingId(line.id));
-    if (token !== run.current) return false;
+    if (token !== run.current || used === "stopped") return false;
     setPlayingId(null);
     if (line.role === "agent" || used !== "none") setVoice(used);
     return used;
@@ -113,7 +127,7 @@ export function useCall(initialLanguage: LanguageId, speechReady: boolean) {
     const agent: Line = { ...reply.agent, role: "agent", detail: reply.detail };
 
     if (source === "scenario") {
-      setStatus("customer");
+      unshown.current = [customer, agent];
       const words = customer.text.split(" ");
       let done = false;
       const spoken = say(customer, token).finally(() => (done = true));
@@ -124,25 +138,27 @@ export function useCall(initialLanguage: LanguageId, speechReady: boolean) {
       }
       if ((await spoken) === false) return false;
       setPartial("");
+      unshown.current = [agent];
       setLines((l) => [...l, customer]);
       setStatus("thinking");
       await pause(THINKING_MS);
     } else {
+      unshown.current = [agent];
       setLines((l) => l.map((x) => (x.id === pendingId ? customer : x)));
       await thought;
     }
     if (token !== run.current) return false;
 
+    unshown.current = [];
     setLines((l) => [...l, agent]);
     setOutcome(reply.outcome);
     setStatus("speaking");
     const used = await say(agent, token);
     if (used === false) return false;
-    // With no voice, leave time to read before a sample caller answers.
-    if (used === "none" && source === "scenario") await pause(1400);
-    if (token !== run.current) return false;
-    setStatus("idle");
-    return true;
+    // A sample goes straight on to its next line, so the status does not flicker to "Ready" in between.
+    if (source !== "scenario") setStatus("idle");
+    else if (used === "none") await pause(readingTime(agent.text));
+    return token === run.current;
   }, [languageId, say]);
 
   const send = useCallback((text: string) => {
@@ -157,12 +173,13 @@ export function useCall(initialLanguage: LanguageId, speechReady: boolean) {
     reset();
     const token = run.current;
     setScenarioId(scenario.id);
-    for (const line of scenario.lines[languageId]) {
-      if (!(await turn(line, "scenario", token))) return;
-      await pause(350);
-      if (token !== run.current) return;
+    for (const [i, line] of scenario.lines[languageId].entries()) {
+      if (i > 0) await pause(BETWEEN_TURNS_MS);
+      if (token !== run.current || !(await turn(line, "scenario", token))) return;
     }
     setScenarioId(null);
+    setStatus("idle");
+    setSampleEnded(true);
   }, [languageId, reset, turn]);
 
   const replay = useCallback(async (line: Line) => {
@@ -229,5 +246,5 @@ export function useCall(initialLanguage: LanguageId, speechReady: boolean) {
 
   const level = useCallback(() => mic.current?.level?.() ?? playbackLevel(), []);
 
-  return { language, status, lines, partial, notice, voice, playingId, scenarioId, startedAt, outcome, changeLanguage, send, playScenario, replay, listen, finishListening, interrupt, reset, level };
+  return { language, status, lines, partial, notice, voice, playingId, scenarioId, sampleEnded, startedAt, outcome, changeLanguage, send, playScenario, replay, listen, finishListening, interrupt, reset, level };
 }

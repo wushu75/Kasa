@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { DailyColumns, LanguageBars } from "@/components/dashboard/charts";
 import { OutcomeBadge } from "@/components/dashboard/outcome-badge";
 import { Badge } from "@/components/ui/badge";
@@ -73,6 +74,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
 
       <section aria-labelledby="calls" className="mt-10">
         <h2 id="calls" className="text-xl font-bold">Past calls</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Select a call to read the full conversation and hear Kasa’s replies.</p>
         <nav aria-label="Filter by language" className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:px-0">
           <Link href={href({ language: null })} scroll={false} aria-current={!language} className={chip}>All languages</Link>
           {LANGUAGES.map((l) => <Link key={l.id} href={href({ language: l.id })} scroll={false} aria-current={language === l.id} className={chip}>{l.name}</Link>)}
@@ -88,11 +90,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           <ul className="mt-4 divide-y border-y">
             {data.conversations.map((c) => (
               <li key={c.id}>
-                <Link href={`/dashboard/${c.id}`} className="grid gap-x-5 gap-y-2 px-1 py-4 hover:bg-muted md:grid-cols-[8.5rem_minmax(0,1fr)] lg:grid-cols-[8.5rem_minmax(0,1fr)_13rem_14rem] md:items-center md:px-3">
+                <Link href={`/dashboard/${c.id}`} scroll={false} className="group relative grid gap-x-5 gap-y-2 py-4 pr-8 pl-1 transition-colors hover:bg-muted md:grid-cols-[8.5rem_minmax(0,1fr)] md:items-center md:pr-10 md:pl-3 lg:grid-cols-[8.5rem_minmax(0,1fr)_13rem_14rem]">
                   <span className="flex items-center justify-between gap-2 text-sm text-muted-foreground md:block">{formatWhen(c.createdAt)}<span className="md:block md:font-semibold md:text-foreground">{getLanguage(c.language).name}</span></span>
                   <span lang={getLanguage(c.language).htmlLang} className="min-w-0 font-medium md:truncate">{c.messages[0]?.text}</span>
                   <span className="text-sm text-muted-foreground">{c.topic ? TOPIC_LABELS[c.topic] : "Other"}, {c._count.messages} lines</span>
                   <span className="flex flex-wrap gap-1.5"><OutcomeBadge outcome={c.outcome} />{c.isSample && <Badge variant="gold">Sample</Badge>}</span>
+                  <ChevronRight aria-hidden className="absolute top-1/2 right-1 size-5 -translate-y-1/2 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-leaf md:right-3" />
                 </Link>
               </li>
             ))}

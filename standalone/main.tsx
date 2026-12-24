@@ -1,18 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Home from "@/app/page";
 import { VoiceDemo } from "@/components/demo/voice-demo";
 import { SiteFooter } from "@/components/site/footer";
 import { SiteHeader } from "@/components/site/header";
 import { isLanguageId } from "@/lib/languages";
-import { CallTranscript, Dashboard } from "./dashboard";
+import { Dashboard } from "./dashboard";
 import { installLocalApi } from "./store";
 
 const SECTIONS = ["languages", "pilot"];
+const onDashboard = (hash: string) => hash === "dashboard" || hash.startsWith("call-");
 const readHash = () => location.hash.slice(1);
 
 function App() {
   const [hash, setHash] = useState(readHash);
+  const previous = useRef<string | null>(null);
+  /** The open call was reached from the list, so the browser can simply go back to it. */
+  const cameFromList = useRef(false);
 
   useEffect(() => {
     const onChange = () => setHash(readHash());
@@ -21,9 +25,19 @@ function App() {
   }, []);
 
   useEffect(() => {
+    const from = previous.current;
+    previous.current = hash;
+    cameFromList.current = from === "dashboard" && hash.startsWith("call-");
+    // Opening or closing a call leaves the list where it was.
+    if (from !== null && onDashboard(from) && onDashboard(hash)) return;
     if (SECTIONS.includes(hash)) document.getElementById(hash)?.scrollIntoView();
     else scrollTo({ top: 0, behavior: "instant" });
   }, [hash]);
+
+  const closeCall = () => {
+    if (cameFromList.current) history.back();
+    else location.replace("#dashboard");
+  };
 
   const [view, ...rest] = hash.split("-");
   if (view === "demo") {
@@ -43,7 +57,7 @@ function App() {
     return (
       <>
         <SiteHeader />
-        <main className="wrap flex-1 py-8 lg:py-10">{view === "call" ? <CallTranscript id={rest.join("-")} /> : <Dashboard />}</main>
+        <main className="wrap flex-1 py-8 lg:py-10"><Dashboard callId={view === "call" ? rest.join("-") : null} onCallClosed={closeCall} /></main>
         <SiteFooter />
       </>
     );

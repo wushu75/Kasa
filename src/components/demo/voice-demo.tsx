@@ -66,16 +66,39 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
   const [showEnglish, setShowEnglish] = useState(true);
   const input = useRef<HTMLInputElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
+  /** Follow new messages, unless the reader has scrolled up to look back. */
+  const follow = useRef(true);
+  const lastTop = useRef(0);
   const greeting = greetingFor(language.id);
   const busy = status !== "idle";
   const lastLine = lines.at(-1);
   const confirming = !call.scenarioId && lastLine?.detail?.kind === "confirm" && (status === "idle" || status === "speaking");
+  const ongoing = Boolean(call.scenarioId) || !call.outcome || call.outcome === "open";
   const inCall = lines.length > 0 || partial !== "" || busy;
 
   useEffect(() => {
     const el = transcript.current;
-    el?.scrollTo({ top: inCall ? el.scrollHeight : 0, behavior: "smooth" });
-  }, [lines, partial, status, inCall]);
+    if (!inCall) follow.current = true;
+    if (follow.current) el?.scrollTo({ top: inCall ? el.scrollHeight : 0, behavior: "smooth" });
+  }, [lines, partial, status, inCall, call.sampleEnded]);
+
+  // Hand over to the visitor. On touch screens this would open the keyboard over the call, so leave it to a tap.
+  useEffect(() => {
+    if (call.sampleEnded && matchMedia("(pointer: fine)").matches) input.current?.focus({ preventScroll: true });
+  }, [call.sampleEnded]);
+
+  const onScroll = () => {
+    const el = transcript.current;
+    if (!el) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 32) follow.current = true;
+    else if (el.scrollTop < lastTop.current) follow.current = false;
+    lastTop.current = el.scrollTop;
+  };
+
+  const send = (text: string) => {
+    follow.current = true;
+    call.send(text);
+  };
 
   const insert = (letter: string) => {
     const el = input.current;
@@ -134,7 +157,7 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
 
         <section aria-labelledby="samples" className="hidden lg:block">
           <h2 id="samples" className="text-sm font-bold">Play a sample call</h2>
-          <p className="mt-0.5 mb-2.5 text-sm text-muted-foreground">A caller speaks in {language.name}. Kasa answers live.</p>
+          <p className="mt-0.5 mb-2.5 text-sm text-muted-foreground">Pick one and the whole call plays by itself in {language.name}.</p>
           <div className="grid gap-2">{scenarioButtons}</div>
         </section>
 
@@ -155,13 +178,13 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
           <span className="text-sm text-mist"><CallTimer startedAt={call.startedAt} /></span>
           {inCall && (
             <Button variant="outlineInverse" size="sm" onClick={call.reset}>
-              {call.outcome === "open" || !call.outcome ? <PhoneOff aria-hidden /> : <RotateCcw aria-hidden />}
-              {call.outcome === "open" || !call.outcome ? "End call" : "New call"}
+              {ongoing ? <PhoneOff aria-hidden /> : <RotateCcw aria-hidden />}
+              {ongoing ? "End call" : "New call"}
             </Button>
           )}
         </header>
 
-        <div ref={transcript} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6" tabIndex={0} aria-label="Transcript">
+        <div ref={transcript} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6" tabIndex={0} aria-label="Transcript">
           {!inCall ? (
             <div className="flex min-h-full flex-col justify-center gap-6">
               <div>
@@ -176,7 +199,7 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
           ) : (
             <ol className="flex flex-col gap-4" aria-live="polite">
               {lines.map((line) => (
-                <li key={line.id} className={cn("flex max-w-[88%] flex-col sm:max-w-[75%]", line.role === "customer" ? "items-end self-end" : "items-start self-start")}>
+                <li key={line.id} className={cn("flex max-w-[88%] animate-message flex-col sm:max-w-[75%]", line.role === "customer" ? "items-end self-end" : "items-start self-start")}>
                   <div className={cn("rounded-lg px-4 py-3", line.role === "customer" ? "rounded-br-none bg-gold text-accent-foreground" : "rounded-bl-none bg-white text-foreground")}>
                     <p lang={language.htmlLang} className="text-[1.0625rem] leading-relaxed">{line.text}</p>
                     {line.english && showEnglish && (
@@ -196,14 +219,14 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
                 </li>
               ))}
               {confirming && (
-                <li className="flex flex-wrap gap-2">
-                  <Button variant="accent" onClick={() => call.send(CONFIRM_ANSWERS[language.id].yes)}>Yes, send it</Button>
+                <li className="flex animate-message flex-wrap gap-2">
+                  <Button variant="accent" onClick={() => send(CONFIRM_ANSWERS[language.id].yes)}>Yes, send it</Button>
                   <Button variant="outlineInverse" onClick={changeAmount}>Change amount</Button>
-                  <Button variant="outlineInverse" onClick={() => call.send(CONFIRM_ANSWERS[language.id].no)}>Cancel</Button>
+                  <Button variant="outlineInverse" onClick={() => send(CONFIRM_ANSWERS[language.id].no)}>Cancel</Button>
                 </li>
               )}
               {status === "thinking" && (
-                <li className="flex items-center gap-3 self-start rounded-lg rounded-bl-none bg-white/10 px-4 py-3" aria-hidden>
+                <li className="flex animate-message items-center gap-3 self-start rounded-lg rounded-bl-none bg-white/10 px-4 py-3" aria-hidden>
                   <span className="flex gap-1">{[0, 1, 2].map((i) => <span key={i} className="size-2 animate-bounce rounded-full bg-gold" style={{ animationDelay: `${i * 150}ms` }} />)}</span>
                   Kasa is thinking…
                 </li>
@@ -211,6 +234,11 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
               {partial && (
                 <li className="max-w-[88%] self-end rounded-lg rounded-br-none border border-gold/70 px-4 py-3 text-[1.0625rem] sm:max-w-[75%]" aria-hidden>
                   {partial}<span className="ml-1 inline-block h-4 w-0.5 animate-pulse bg-gold align-middle" />
+                </li>
+              )}
+              {call.sampleEnded && status === "idle" && (
+                <li className="animate-message border-t border-white/15 pt-4 text-center text-sm text-mist">
+                  That was the sample call. Your turn: type or speak below to carry on.
                 </li>
               )}
             </ol>
@@ -234,7 +262,7 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
             className="flex items-center gap-2.5"
             onSubmit={(e) => {
               e.preventDefault();
-              call.send(draft);
+              send(draft);
               setDraft("");
             }}
           >
