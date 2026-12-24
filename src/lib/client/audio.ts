@@ -6,10 +6,14 @@ import { toSpeech } from "../money";
  * voice reading the English meaning. none: nothing could speak it.
  */
 export type VoiceUsed = "natural" | "device" | "english" | "none";
+/** stopped: something else started, or the line was cancelled, before it finished. */
+export type SpeakResult = VoiceUsed | "stopped";
 
 let context: AudioContext | null = null;
 let analyser: AnalyserNode | null = null;
 let stopCurrent: (() => void) | null = null;
+/** Goes up on every stop, so a line that is still loading knows not to start. */
+let generation = 0;
 let deviceSpeaking = false;
 let devicePrimed = false;
 
@@ -52,18 +56,23 @@ export function playbackLevel() {
 }
 
 export function stopSpeaking() {
+  generation += 1;
+  halt();
+}
+
+function halt() {
   stopCurrent?.();
   stopCurrent = null;
 }
 
-async function playNatural(messageId: string, onStart?: () => void) {
+async function playNatural(messageId: string, stale: () => boolean, onStart?: () => void) {
   const response = await fetch(`/api/speak/${messageId}`).catch(() => null);
   if (!response || response.status !== 200) return false;
   const ctx = unlockAudio();
   const buffer = await ctx.decodeAudioData(await response.arrayBuffer()).catch(() => null);
-  if (!buffer) return false;
+  if (!buffer || stale()) return false;
   await new Promise<void>((resolve) => {
-    stopSpeaking();
+    halt();
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.connect(analyser!);
@@ -102,7 +111,7 @@ function deviceVoice(speaker: Speaker) {
   return (speaker === "customer" && english.slice(1).find((v) => quality(v) >= 0)) || english[0] || null;
 }
 
-async function playDevice(text: string, speaker: Speaker, onStart?: () => void) {
+async function playDevice(text: string, speaker: Speaker, stale: () => boolean, onStart?: () => void) {
   if (!("speechSynthesis" in window)) return false;
   if (!speechSynthesis.getVoices().length) {
     await new Promise<void>((r) => {
@@ -111,8 +120,8 @@ async function playDevice(text: string, speaker: Speaker, onStart?: () => void) 
     });
   }
   const voice = deviceVoice(speaker);
-  if (!voice) return false;
-  stopSpeaking();
+  if (!voice || stale()) return false;
+  halt();
   return new Promise<boolean>((resolve) => {
     const speech = new SpeechSynthesisUtterance(toSpeech(text));
     speech.voice = voice;
@@ -152,12 +161,21 @@ async function playDevice(text: string, speaker: Speaker, onStart?: () => void) 
 
 export type Spoken = { id: string; text: string; english?: string | null; role?: Speaker };
 
-/** Speaks a line and resolves when it has finished. */
-export async function speak(line: Spoken, language: Language, onStart?: () => void): Promise<VoiceUsed> {
-  if (await playNatural(line.id, onStart)) return "natural";
+/** Speaks a line, stopping any other, and resolves when it has finished. */
+export async function speak(line: Spoken, language: Language, onStart?: (voice: VoiceUsed) => void): Promise<SpeakResult> {
+  stopSpeaking();
+  const mine = generation;
+  const stale = () => mine !== generation;
+  const used = await speakWithBestVoice(line, language, stale, onStart);
+  return stale() ? "stopped" : used;
+}
+
+async function speakWithBestVoice(line: Spoken, language: Language, stale: () => boolean, onStart?: (voice: VoiceUsed) => void): Promise<VoiceUsed> {
+  if (await playNatural(line.id, stale, () => onStart?.("natural"))) return "natural";
+  if (stale()) return "none";
   const speaker = line.role ?? "agent";
-  if (language.browserTag) return (await playDevice(line.text, speaker, onStart)) ? "device" : "none";
+  if (language.browserTag) return (await playDevice(line.text, speaker, stale, () => onStart?.("device"))) ? "device" : "none";
   // An English voice reading Twi, Ga or Ewe is unintelligible, so it reads the meaning of Kasa's reply instead.
-  if (speaker === "agent" && line.english && (await playDevice(line.english, speaker, onStart))) return "english";
+  if (speaker === "agent" && line.english && (await playDevice(line.english, speaker, stale, () => onStart?.("english")))) return "english";
   return "none";
 }

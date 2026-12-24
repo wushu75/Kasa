@@ -41,18 +41,18 @@ This single file contains the landing page, demo and dashboard. It has no server
 
 ## What it does
 
-**Voice demo.** Pick a language, then speak, type or play a sample call. English appears under every line.
+**Voice demo.** Pick a language, then speak, type or play a sample call. A sample plays the whole conversation by itself, one message at a time, and then you can carry on the call yourself. English appears under every line.
 
 | Sample call | What Kasa does |
 | --- | --- |
-| Check MoMo balance | Answers in one turn |
+| Check MoMo balance | Answers straight away, then says goodbye |
 | Send money to someone | Repeats the amount and name, takes a correction, checks again, then shows a receipt |
 | Forgot PIN | Offers a reset without asking for the PIN |
 | Transaction status | Finds the last transfer and its reference |
-| Talk to a human agent | Hands over straight away |
+| Talk to a human agent | Hands over as soon as the caller asks |
 | Simple greeting | Greets the caller back |
 
-**Dashboard.** Shows call volume, languages, how many calls Kasa resolved, and full transcripts. It comes with sample calls, each marked "Sample".
+**Dashboard.** Shows call volume, languages, how many calls Kasa resolved, and past calls. Select a call to open the full conversation beside the list, with the language and time of every line and a button to hear each Kasa reply. It comes with sample calls, each marked "Sample".
 
 **Landing page.** Introduces Kasa and takes pilot requests.
 

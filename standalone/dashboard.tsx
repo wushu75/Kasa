@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { CallPanel } from "@/components/dashboard/call-panel";
+import { CallMeta, CallTranscript, callTitle } from "@/components/dashboard/call-transcript";
 import { DailyColumns, LanguageBars } from "@/components/dashboard/charts";
 import { OutcomeBadge } from "@/components/dashboard/outcome-badge";
-import { PlayLine } from "@/components/dashboard/play-line";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -13,10 +14,9 @@ import { cn } from "@/lib/utils";
 import { allCalls, clearLive, findCall } from "./store";
 
 const chip = "inline-flex h-10 shrink-0 items-center rounded-md border border-input px-3.5 text-sm font-semibold hover:bg-muted aria-pressed:border-forest aria-pressed:bg-forest aria-pressed:text-white";
-const SOURCES: Record<string, string> = { typed: "Caller, typed", voice: "Caller, spoken", scenario: "Sample caller" };
 const PAGE = 15;
 
-export function Dashboard() {
+export function Dashboard({ callId, onCallClosed }: { callId: string | null; onCallClosed: () => void }) {
   const [liveOnly, setLiveOnly] = useState(false);
   const [language, setLanguage] = useState<LanguageId | null>(null);
   const [shown, setShown] = useState(PAGE);
@@ -72,6 +72,7 @@ export function Dashboard() {
 
       <section aria-labelledby="calls" className="mt-10">
         <h2 id="calls" className="text-xl font-bold">Past calls</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Select a call to read the full conversation and hear Kasa’s replies.</p>
         <div role="group" aria-label="Filter by language" className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:px-0">
           <button type="button" aria-pressed={!language} onClick={() => setLanguage(null)} className={chip}>All languages</button>
           {LANGUAGES.map((l) => <button key={l.id} type="button" aria-pressed={language === l.id} onClick={() => setLanguage(l.id)} className={chip}>{l.name}</button>)}
@@ -88,11 +89,12 @@ export function Dashboard() {
               const l = getLanguage(c.language);
               return (
                 <li key={c.id}>
-                  <a href={`#call-${c.id}`} className="grid gap-x-5 gap-y-2 px-1 py-4 hover:bg-muted md:grid-cols-[8.5rem_minmax(0,1fr)] md:items-center md:px-3 lg:grid-cols-[8.5rem_minmax(0,1fr)_13rem_14rem]">
+                  <a href={`#call-${c.id}`} className="group relative grid gap-x-5 gap-y-2 py-4 pr-8 pl-1 transition-colors hover:bg-muted md:grid-cols-[8.5rem_minmax(0,1fr)] md:items-center md:pr-10 md:pl-3 lg:grid-cols-[8.5rem_minmax(0,1fr)_13rem_14rem]">
                     <span className="flex items-center justify-between gap-2 text-sm text-muted-foreground md:block">{formatWhen(new Date(c.createdAt))}<span className="md:block md:font-semibold md:text-foreground">{l.name}</span></span>
                     <span lang={l.htmlLang} className="min-w-0 font-medium md:truncate">{c.messages[0]?.text}</span>
                     <span className="text-sm text-muted-foreground">{c.topic ? TOPIC_LABELS[c.topic] : "Other"}, {c.messages.length} lines</span>
                     <span className="flex flex-wrap gap-1.5"><OutcomeBadge outcome={c.outcome} />{c.isSample && <Badge variant="gold">Sample</Badge>}</span>
+                    <ChevronRight aria-hidden className="absolute top-1/2 right-1 size-5 -translate-y-1/2 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-leaf md:right-3" />
                   </a>
                 </li>
               );
@@ -101,31 +103,18 @@ export function Dashboard() {
         )}
         {list.length > shown && <Button variant="outline" className="mt-4" onClick={() => setShown(shown + PAGE)}>Show more calls</Button>}
       </section>
+      {callId && <OpenCall key={callId} id={callId} onClosed={onCallClosed} />}
     </>
   );
 }
 
-export function CallTranscript({ id }: { id: string }) {
+/** Shows a call over the list, or says so when the link points at a call from another browser. */
+function OpenCall({ id, onClosed }: { id: string; onClosed: () => void }) {
   const call = findCall(id);
-  const back = <a href="#dashboard" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold hover:underline"><ArrowLeft aria-hidden className="size-4" />All calls</a>;
-  if (!call) return <div className="mx-auto max-w-3xl">{back}<h1 className="mt-2 font-display text-2xl font-semibold">This call is not saved in this browser</h1></div>;
-  const language = getLanguage(call.language);
+  if (!call) return <CallPanel title="Call not found" onClosed={onClosed}><p>This call is not saved in this browser.</p></CallPanel>;
   return (
-    <div className="mx-auto max-w-3xl">
-      {back}
-      <h1 className="mt-2 font-display text-2xl font-semibold">{call.topic ? TOPIC_LABELS[call.topic] : "Call"} in {language.name}</h1>
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{formatWhen(new Date(call.createdAt))}<OutcomeBadge outcome={call.outcome} />{call.isSample && <Badge variant="gold">Sample</Badge>}</div>
-      <ol className="mt-8 flex flex-col gap-5">
-        {call.messages.map((m) => (
-          <li key={m.id} className={cn("max-w-[88%] sm:max-w-[78%]", m.role === "customer" ? "self-end" : "self-start")}>
-            <div className="mb-1 flex min-h-9 items-center gap-2 text-sm text-muted-foreground">{m.role === "agent" ? "Kasa" : SOURCES[m.source]}{m.role === "agent" && <PlayLine id={m.id} text={m.text} language={language} />}</div>
-            <div className={cn("rounded-lg px-4 py-3", m.role === "customer" ? "rounded-br-none bg-gold text-night" : "rounded-bl-none bg-forest text-white")}>
-              <p lang={language.htmlLang} className="leading-relaxed">{m.text}</p>
-              {m.english && <p className="mt-1.5 text-sm opacity-85">{m.english}</p>}
-            </div>
-          </li>
-        ))}
-      </ol>
-    </div>
+    <CallPanel title={callTitle(call)} meta={<CallMeta call={call} className="mt-2.5 text-mist" />} onClosed={onClosed}>
+      <CallTranscript call={call} />
+    </CallPanel>
   );
 }
