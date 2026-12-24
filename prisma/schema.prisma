@@ -1,0 +1,54 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Conversation {
+  id        String    @id @default(cuid())
+  language  String
+  /// First recognised task: balance | send | pin | status | agent
+  topic     String?
+  /// open | resolved | handoff
+  outcome   String    @default("open")
+  /// Seeded example data, always labelled as such in the dashboard
+  isSample  Boolean   @default(false)
+  /// JSON dialogue state (pending slots and the simulated wallet)
+  state     String    @default("{}")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  messages  Message[]
+
+  @@index([createdAt])
+  @@index([language])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  /// customer | agent
+  role           String
+  text           String
+  /// English meaning, for non-English lines we authored
+  english        String?
+  /// typed | voice | scenario | agent
+  source         String
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model PilotRequest {
+  id           String   @id @default(cuid())
+  name         String
+  organisation String
+  email        String
+  phone        String?
+  useCase      String
+  message      String?
+  createdAt    DateTime @default(now())
+}

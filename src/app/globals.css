@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #0d211a;
+  --card: #ffffff;
+  --card-foreground: #0d211a;
+  --primary: #0b4431;
+  --primary-foreground: #ffffff;
+  --secondary: #e6f0ea;
+  --secondary-foreground: #0b4431;
+  --muted: #f0f5f2;
+  --muted-foreground: #4b6158;
+  --accent: #f2b42c;
+  --accent-foreground: #0a2a1f;
+  --destructive: #a8321f;
+  --border: #d3e0d9;
+  --input: #a9bfb4;
+  --ring: #d2940c;
+
+  /* Brand */
+  --forest: #0b4431;
+  --night: #072c20;
+  --leaf: #1c8059;
+  --gold: #f2b42c;
+  --clay: #cf4b2c;
+  --mist: #c3dacf;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-forest: var(--forest);
+  --color-night: var(--night);
+  --color-leaf: var(--leaf);
+  --color-gold: var(--gold);
+  --color-clay: var(--clay);
+  --color-mist: var(--mist);
+  /* Both faces cover ɛ ɔ ŋ ɖ ƒ ɣ ʋ and GH₵, which most Latin webfonts do not. */
+  --font-sans: "Noto Sans Variable", "Noto Sans", system-ui, sans-serif;
+  --font-display: "Unbounded Variable", "Noto Sans Variable", system-ui, sans-serif;
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
+  body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  button:not(:disabled), [role="button"] { cursor: pointer; }
+}
+
+@utility wrap {
+  width: 100%;
+  max-width: 76rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 2.5rem);
+}
+
+/* A woven strip: the kente border used to close sections. */
+@utility kente {
+  height: 14px;
+  background:
+    repeating-linear-gradient(90deg, var(--gold) 0 28px, var(--forest) 28px 42px, var(--clay) 42px 56px, var(--forest) 56px 70px) 0 0 / 70px 7px repeat-x,
+    repeating-linear-gradient(90deg, var(--forest) 0 7px, var(--gold) 7px 14px, var(--forest) 14px 28px, var(--leaf) 28px 70px) 0 7px / 70px 7px repeat-x;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
