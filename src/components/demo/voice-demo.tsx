@@ -100,6 +100,11 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
     call.send(text);
   };
 
+  const sendDraft = () => {
+    send(draft);
+    setDraft("");
+  };
+
   const insert = (letter: string) => {
     const el = input.current;
     if (!el) return;
@@ -262,8 +267,7 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
             className="flex items-center gap-2.5"
             onSubmit={(e) => {
               e.preventDefault();
-              send(draft);
-              setDraft("");
+              sendDraft();
             }}
           >
             {status === "listening" ? (
@@ -277,6 +281,12 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
                 id="question"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  // Embedded pages can have form submission switched off, so Enter does not rely on it.
+                  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                  e.preventDefault();
+                  sendDraft();
+                }}
                 maxLength={300}
                 autoComplete="off"
                 lang={language.htmlLang}
@@ -284,7 +294,7 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
                 placeholder={status === "listening" ? "Speak now" : `Type in ${language.name}`}
                 className="h-full min-w-0 flex-1 rounded-md bg-transparent px-3.5 text-base text-foreground placeholder:text-muted-foreground"
               />
-              <Button type="submit" size="icon" className="size-10" disabled={!draft.trim()} aria-label="Send"><ArrowUp /></Button>
+              <Button type="button" onClick={sendDraft} size="icon" className="size-10" disabled={!draft.trim()} aria-label="Send"><ArrowUp /></Button>
             </div>
           </form>
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-mist">
