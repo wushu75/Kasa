@@ -5,6 +5,9 @@ import path from "node:path";
 import "dotenv/config";
 import { build } from "esbuild";
 
+/** Web3Forms emails pilot requests to the address this key was created with. It is public by design. */
+const PILOT_FORM_KEY = process.env.PILOT_FORM_KEY?.trim() || "6f61e9d1-e03f-4e90-8133-d9f227ad59a7";
+
 /** Builds Kasa as one HTML file with no server: html/kasa.html */
 const root = path.resolve(import.meta.dirname, "..");
 const temp = mkdtempSync(path.join(tmpdir(), "kasa-"));
@@ -14,7 +17,7 @@ execFileSync("npx", ["@tailwindcss/cli", "-i", "src/app/globals.css", "-o", css,
 const js = await build({
   entryPoints: [path.join(root, "standalone/main.tsx")],
   bundle: true, minify: true, write: false, format: "iife", target: "es2020", jsx: "automatic", charset: "utf8", legalComments: "none", logLevel: "error",
-  define: { "process.env.NODE_ENV": '"production"', __PILOT_FORM_KEY__: JSON.stringify(process.env.PILOT_FORM_KEY?.trim() ?? "") },
+  define: { "process.env.NODE_ENV": '"production"', __PILOT_FORM_KEY__: JSON.stringify(PILOT_FORM_KEY) },
   alias: { "next/link": path.join(root, "standalone/link.tsx") },
   tsconfig: path.join(root, "tsconfig.json"),
 });

@@ -24,7 +24,7 @@ Download [`index.html`](index.html) and open it in a browser. There is nothing t
 This single file contains the landing page, demo and dashboard. It has no server, so:
 
 - calls are saved only in your browser
-- pilot requests are not sent, unless you [build it with a form key](#get-pilot-requests-by-email)
+- pilot requests are [emailed to the Kasa team](#get-pilot-requests-by-email) and not saved anywhere else
 - voices come from your browser: English and Pidgin replies are read aloud as written, and Twi, Fante, Ga and Ewe replies are read aloud in English
 - the microphone uses your browser's speech recognition, which listens in English. Kasa still answers in the language you picked
 
@@ -98,7 +98,7 @@ PILOT_NOTIFY_EMAIL="you@example.com"
 
 Until you verify a domain with Resend, it only delivers to the address you signed up with. After that, set `PILOT_FROM_EMAIL` to send from your own domain to anyone. If either line is missing, or an email fails, the form still works and the server log says why.
 
-The one-file version has no server, so it uses [Web3Forms](https://web3forms.com) instead. Create an access key with the address that should get the requests, set `PILOT_FORM_KEY` in `.env`, then run `npm run build:html` and copy `html/kasa.html` over `index.html`.
+The one-file version has no server, so it sends requests through [Web3Forms](https://web3forms.com), to the address its access key was created with. To change the address, create a new key, set it as `PILOT_FORM_KEY` in `.env`, then run `npm run build:html` and copy `html/kasa.html` over `index.html`.
 
 If you already had the app installed, run `npx prisma migrate deploy` once to update the database.
 

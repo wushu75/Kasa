@@ -63,14 +63,8 @@ function converse(input: { conversationId: string | null; language: LanguageId; 
 
 declare const __PILOT_FORM_KEY__: string;
 
-/**
- * The one-file version has no server, so Web3Forms emails pilot requests when the
- * file was built with PILOT_FORM_KEY. That key is public by design.
- */
+/** The one-file version has no server, so Web3Forms emails its pilot requests. The key is set in build.mjs. */
 async function pilot(send: typeof fetch, body: string) {
-  if (!__PILOT_FORM_KEY__) {
-    return Response.json({ ok: true, thanks: { title: "This is a preview, so nothing was sent.", message: "In the full version, this request goes to the Kasa team." } });
-  }
   const { name, organisation, email, phone, message } = JSON.parse(body) as Record<string, string>;
   const response = await send("https://api.web3forms.com/submit", {
     method: "POST",

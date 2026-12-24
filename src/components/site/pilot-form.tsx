@@ -8,7 +8,6 @@ import { Label } from "@/components/ui/label";
 
 export function PilotForm() {
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
-  const [thanks, setThanks] = useState({ title: "Thank you. We’ve received your request.", message: "Someone from the Kasa team will contact you within 1 business day." });
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -23,10 +22,7 @@ export function PilotForm() {
         body: JSON.stringify(Object.fromEntries(new FormData(form))),
       });
       const body = await response.json();
-      if (response.ok) {
-        if (body.thanks) setThanks(body.thanks);
-        return setState("sent");
-      }
+      if (response.ok) return setState("sent");
       setError({ message: body.error, field: body.field });
       if (body.field) form.querySelector<HTMLElement>(`[name="${body.field}"]`)?.focus();
     } catch {
@@ -39,8 +35,8 @@ export function PilotForm() {
     return (
       <div role="status" className="flex min-h-72 flex-col items-start justify-center gap-3 rounded-xl bg-white p-6 text-foreground sm:p-8">
         <CircleCheck aria-hidden className="size-9 text-leaf" />
-        <p className="font-display text-xl font-semibold">{thanks.title}</p>
-        <p className="text-muted-foreground">{thanks.message}</p>
+        <p className="font-display text-xl font-semibold">Thank you. We’ve received your request.</p>
+        <p className="text-muted-foreground">Someone from the Kasa team will contact you within 1 business day.</p>
       </div>
     );
   }
