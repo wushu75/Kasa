@@ -1,0 +1,77 @@
+import { initialState, respond, type DialogueState } from "@/lib/dialogue";
+import type { LanguageId } from "@/lib/languages";
+import { sampleCalls } from "@/lib/samples";
+import { englishForSample } from "@/lib/scenarios";
+
+/** Replaces the server and database: calls live in this browser's storage. */
+export type Message = { id: string; role: string; text: string; english: string | null; source: string; createdAt: number };
+export type Call = { id: string; language: LanguageId; topic: string | null; outcome: string; isSample: boolean; state: string; createdAt: number; messages: Message[] };
+
+const KEY = "kasa-calls-v1";
+const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+function load(): Call[] {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? "[]");
+  } catch {
+    return [];
+  }
+}
+
+let live = load();
+const samples: Call[] = sampleCalls().map((call, i) => ({
+  ...call,
+  id: `sample-${i}`,
+  isSample: true,
+  createdAt: call.createdAt.getTime(),
+  messages: call.messages.map((m, n) => ({ ...m, id: `sample-${i}-${n}`, createdAt: m.createdAt.getTime() })),
+}));
+
+function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(live.slice(-200)));
+  } catch {
+    // Storage is off or full: calls last until the page closes.
+  }
+}
+
+export const allCalls = () => [...live, ...samples].sort((a, b) => b.createdAt - a.createdAt);
+export const findCall = (id: string) => allCalls().find((c) => c.id === id);
+export function clearLive() {
+  live = [];
+  save();
+}
+
+const digits = () => String(1000 + Math.floor(Math.random() * 9000));
+
+function converse(input: { conversationId: string | null; language: LanguageId; text: string; source: string }) {
+  const existing = live.find((c) => c.id === input.conversationId && c.language === input.language);
+  const state = existing ? (JSON.parse(existing.state) as DialogueState) : initialState();
+  const turn = respond(input.text, input.language, state, () => `KS-${digits()}-${digits()}`);
+  const now = Date.now();
+  const customer: Message = { id: newId(), role: "customer", text: turn.customer, english: input.source === "scenario" ? englishForSample(input.language, input.text) : null, source: input.source, createdAt: now };
+  const agent: Message = { id: newId(), role: "agent", ...turn.reply, source: "agent", createdAt: now + 1 };
+  const call: Call = existing ?? { id: newId(), language: input.language, topic: null, outcome: "open", isSample: false, state: "", createdAt: now, messages: [] };
+  call.topic ??= turn.topic;
+  call.outcome = turn.outcome;
+  call.state = JSON.stringify(turn.state);
+  call.messages.push(customer, agent);
+  if (!existing) live.push(call);
+  save();
+  return { conversationId: call.id, customer, agent, topic: turn.topic, outcome: turn.outcome };
+}
+
+/** Answers the app's own /api calls in the page. Nothing leaves the device. */
+export function installLocalApi() {
+  const original = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const path = String(input);
+    if (path === "/api/converse") return Response.json(converse(JSON.parse(String(init?.body))));
+    if (path.startsWith("/api/speak/")) return new Response(null, { status: 204 });
+    if (path === "/api/pilot") {
+      return Response.json({ ok: true, thanks: { title: "This is a preview, so nothing was sent.", message: "In the full version, this request is saved for your team to follow up." } });
+    }
+    if (path.startsWith("/api/")) return Response.json({ error: "This needs the full version of Kasa." }, { status: 503 });
+    return original(input, init);
+  };
+}

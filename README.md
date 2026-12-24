@@ -64,8 +64,6 @@ This single file contains the landing page, demo and dashboard. It has no server
 
 The full app adds a server, a database and natural voices in all six languages.
 
-> **Note:** Its source code is not in this repository yet. The steps below work from the app's source folder, the one that contains `package.json`.
-
 You need [Node.js](https://nodejs.org) 20.19 or newer.
 
 ```bash
@@ -93,6 +91,16 @@ KHAYA_API_KEY="your key"
 - **Test Pidgin with Ghanaian speakers.** Khaya's Pidgin model is trained on Nigerian Pidgin.
 - **Connect real systems.** Replace the simulated wallet with the provider's own.
 - **Use HTTPS and a server with a disk.** The microphone needs HTTPS, and SQLite does not keep its data on serverless hosts such as Vercel.
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Checks every sample call in every language |
+| `npm run typecheck`, `npm run lint` | Check the code |
+| `npm run voices` | Renders the sample calls in advance, so they play instantly (needs the Khaya key) |
+| `npm run db:seed` | Recreates the sample calls without touching live ones |
+| `npm run build:html` | Builds the single-file demo as `html/kasa.html`. Copy it over `index.html` to update that file |
 
 ## Built with
 
