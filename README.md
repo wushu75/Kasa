@@ -24,8 +24,9 @@ Download [`index.html`](index.html) and open it in a browser. There is nothing t
 This single file contains the landing page, demo and dashboard. It has no server, so:
 
 - calls are saved only in your browser
-- pilot requests are not sent
-- you can type or play sample calls in all six languages, but voice works only in English and Pidgin, and depends on your browser
+- pilot requests are not sent, unless you [build it with a form key](#get-pilot-requests-by-email)
+- voices come from your browser: English and Pidgin replies are read aloud as written, and Twi, Fante, Ga and Ewe replies are read aloud in English
+- the microphone uses your browser's speech recognition, which listens in English. Kasa still answers in the language you picked
 
 ## Languages
 
@@ -45,9 +46,11 @@ This single file contains the landing page, demo and dashboard. It has no server
 | Sample call | What Kasa does |
 | --- | --- |
 | Check MoMo balance | Answers in one turn |
-| Send money | Repeats the amount and name, and waits for a yes |
+| Send money to someone | Repeats the amount and name, takes a correction, checks again, then shows a receipt |
 | Forgot PIN | Offers a reset without asking for the PIN |
 | Transaction status | Finds the last transfer and its reference |
+| Talk to a human agent | Hands over straight away |
+| Simple greeting | Greets the caller back |
 
 **Dashboard.** Shows call volume, languages, how many calls Kasa resolved, and full transcripts. It comes with sample calls, each marked "Sample".
 
@@ -76,13 +79,28 @@ The demo is at `/demo` and the dashboard at `/dashboard`. For a presentation, us
 
 ### Turn on the voices
 
-Speech recognition and natural voices come from [Khaya AI](https://khaya-sdk.readthedocs.io) by GhanaNLP. **Twi, Fante, Ga and Ewe need a Khaya key to be spoken or heard.** Without one, they work as text, and English and Pidgin use the browser's own voice.
+Speech recognition and natural voices come from [Khaya AI](https://khaya-sdk.readthedocs.io) by GhanaNLP. **Twi, Fante, Ga and Ewe need a Khaya key to be spoken or heard.** Without one, their replies appear as text while the browser reads the English meaning aloud, and the microphone listens in English. English and Pidgin use the browser's own voice.
 
 Add the key to `.env` and restart the app:
 
 ```bash
 KHAYA_API_KEY="your key"
 ```
+
+### Get pilot requests by email
+
+Every request is saved in the database. To be emailed as well, create a free [Resend](https://resend.com) account and add two lines to `.env`:
+
+```bash
+RESEND_API_KEY="your key"
+PILOT_NOTIFY_EMAIL="you@example.com"
+```
+
+Until you verify a domain with Resend, it only delivers to the address you signed up with. After that, set `PILOT_FROM_EMAIL` to send from your own domain to anyone. If either line is missing, or an email fails, the form still works and the server log says why.
+
+The one-file version has no server, so it uses [Web3Forms](https://web3forms.com) instead. Create an access key with the address that should get the requests, set `PILOT_FORM_KEY` in `.env`, then run `npm run build:html` and copy `html/kasa.html` over `index.html`.
+
+If you already had the app installed, run `npx prisma migrate deploy` once to update the database.
 
 ### Before going live
 

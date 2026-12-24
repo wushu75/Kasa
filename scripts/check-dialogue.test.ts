@@ -4,7 +4,8 @@ import { initialState, respond } from "../src/lib/dialogue";
 import { LANGUAGE_IDS, type LanguageId } from "../src/lib/languages";
 import { toSpeech } from "../src/lib/money";
 import { extractAmount, extractRecipient } from "../src/lib/nlu";
-import { SCENARIOS } from "../src/lib/scenarios";
+import { greetingFor } from "../src/lib/phrases";
+import { CONFIRM_ANSWERS, englishForSample, SCENARIOS } from "../src/lib/scenarios";
 
 function call(language: LanguageId, lines: string[]) {
   let state = initialState();
@@ -17,19 +18,41 @@ function call(language: LanguageId, lines: string[]) {
 
 for (const language of LANGUAGE_IDS) {
   for (const scenario of SCENARIOS) {
-    test(`${language}: ${scenario.id} resolves`, () => {
+    test(`${language}: ${scenario.id} sample call works`, () => {
       const turns = call(language, scenario.lines[language]);
       const last = turns.at(-1)!;
-      assert.equal(turns[0].topic, scenario.id);
-      assert.equal(last.outcome, "resolved");
+      assert.equal(turns[0].topic, scenario.id === "greeting" ? null : scenario.id);
+      assert.equal(last.outcome, scenario.id === "agent" ? "handoff" : scenario.id === "greeting" ? "open" : "resolved");
+      if (scenario.id === "greeting") assert.equal(last.reply.text, greetingFor(language).text);
+      if (language !== "eng") for (const line of scenario.lines[language]) assert.doesNotMatch(englishForSample(language, line)!, /[{}]/);
       assert.doesNotMatch(last.reply.text, /[{}]/);
       if (scenario.id === "send") {
-        assert.match(turns[0].reply.text, /GH₵200.*Ama Mensah/);
-        assert.equal(last.state.balance, 1084.5);
+        const { name } = turns[0].detail!;
+        assert.ok(scenario.lines[language][0].includes(name));
+        assert.ok(turns[0].detail!.number);
+        assert.match(turns[0].reply.text, /GH₵200/);
+        assert.ok(turns[1].reply.text.includes("GH₵250") && turns[1].reply.text.includes(name));
+        assert.equal(turns[1].state.balance, 1284.5);
+        assert.deepEqual(last.detail, { kind: "receipt", amount: "GH₵250", name, number: turns[0].detail!.number, balance: "GH₵1,034.50", ref: "KS-1111-2222" });
       }
     });
   }
 }
+
+for (const language of LANGUAGE_IDS) {
+  test(`${language}: one-tap answers send and cancel`, () => {
+    const start = "send 50 to Ama";
+    assert.equal(call(language, [start, CONFIRM_ANSWERS[language].yes])[1].detail?.kind, "receipt");
+    const cancelled = call(language, [start, CONFIRM_ANSWERS[language].no])[1];
+    assert.equal(cancelled.state.balance, 1284.5);
+    assert.equal(cancelled.state.pending, null);
+  });
+}
+
+test("a first name is matched to one saved contact", () => {
+  assert.match(call("eng", ["send Ama 20 cedis"])[0].reply.text, /GH₵20 to Ama Mensah/);
+  assert.equal(call("eng", ["send 20 to Yaw"])[0].detail!.name, "Yaw");
+});
 
 test("send asks for missing details, then confirms", () => {
   const t = call("eng", ["I want to send money", "Yaw Boateng", "fifty cedis", "yes"]);
@@ -75,6 +98,9 @@ test("amounts and recipients", () => {
   assert.equal(extractAmount("GH₵1,250.50", "eng"), 1250.5);
   assert.equal(extractAmount("sidi ahanu", "twi"), 200);
   assert.equal(extractRecipient("send 20 to 024 412 3456", "eng"), "0244123456");
-  assert.equal(extractRecipient("abeg send ama 20 cedis", "pcm"), null);
+  assert.equal(extractRecipient("abeg send ama 20 cedis", "pcm"), "Ama");
+  assert.equal(extractRecipient("send Yaw Boateng GH₵50", "eng"), "Yaw Boateng");
+  assert.equal(extractRecipient("send money", "eng"), null);
+  assert.equal(extractRecipient("I want to send 50 cedis", "eng"), null);
   assert.equal(toSpeech("GH₵1,084.50"), "one thousand and eighty four Ghana cedis, fifty pesewas");
 });

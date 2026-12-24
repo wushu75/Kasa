@@ -188,6 +188,13 @@ export function extractRecipient(text: string, language: LanguageId): string | n
     const name = takeName(words.slice(i + 1));
     if (name) return name;
   }
+  // "Send Ama 20 cedis": only a name when an amount follows it.
+  for (let i = 0; i < words.length; i++) {
+    if (!["send", "pay"].includes(fold(words[i]))) continue;
+    const name = takeName(words.slice(i + 1));
+    const next = name && words[i + 1 + name.split(" ").length];
+    if (next && (/\d/.test(next) || /^(gh|ghs|ghc)$/i.test(next) || fold(next) in UNITS)) return name;
+  }
   return null;
 }
 

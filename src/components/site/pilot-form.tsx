@@ -5,12 +5,10 @@ import { CircleCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
-import { Textarea } from "@/components/ui/textarea";
 
 export function PilotForm() {
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
-  const [thanks, setThanks] = useState({ title: "Medaase. We have your request.", message: "We will reply by email to plan your pilot." });
+  const [thanks, setThanks] = useState({ title: "Thank you. We’ve received your request.", message: "Someone from the Kasa team will contact you within 1 business day." });
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -50,23 +48,14 @@ export function PilotForm() {
   const invalid = (field: string) => ({ "aria-invalid": error?.field === field || undefined, "aria-describedby": error?.field === field ? "pilot-error" : undefined });
 
   return (
-    <form onSubmit={submit} className="grid gap-4 rounded-xl bg-white p-5 text-foreground sm:grid-cols-2 sm:p-8">
-      <div><Label htmlFor="name">Your name</Label><Input id="name" name="name" autoComplete="name" required maxLength={100} {...invalid("name")} /></div>
-      <div><Label htmlFor="organisation">Organisation</Label><Input id="organisation" name="organisation" autoComplete="organization" required maxLength={120} {...invalid("organisation")} /></div>
-      <div><Label htmlFor="email">Work email</Label><Input id="email" name="email" type="email" autoComplete="email" required maxLength={200} {...invalid("email")} /></div>
-      <div><Label htmlFor="phone">Phone (optional)</Label><Input id="phone" name="phone" type="tel" autoComplete="tel" maxLength={30} {...invalid("phone")} /></div>
-      <div className="sm:col-span-2">
-        <Label htmlFor="useCase">Where would you use Kasa?</Label>
-        <NativeSelect id="useCase" name="useCase" defaultValue="momo">
-          <option value="momo">Mobile money support</option>
-          <option value="bank">Bank customer service</option>
-          <option value="telco">Telecoms support</option>
-          <option value="other">Something else</option>
-        </NativeSelect>
-      </div>
-      <div className="sm:col-span-2"><Label htmlFor="message">What do your customers call about most? (optional)</Label><Textarea id="message" name="message" maxLength={1500} /></div>
+    <form onSubmit={submit} className="grid items-end gap-4 rounded-xl bg-white p-5 text-foreground sm:grid-cols-2 sm:p-8">
+      <div><Label htmlFor="name">Full Name</Label><Input id="name" name="name" autoComplete="name" required maxLength={100} {...invalid("name")} /></div>
+      <div><Label htmlFor="organisation">Company / Organisation</Label><Input id="organisation" name="organisation" autoComplete="organization" required maxLength={120} {...invalid("organisation")} /></div>
+      <div><Label htmlFor="email">Work Email</Label><Input id="email" name="email" type="email" autoComplete="email" required maxLength={200} {...invalid("email")} /></div>
+      <div><Label htmlFor="phone">Phone Number (WhatsApp preferred)</Label><Input id="phone" name="phone" type="tel" autoComplete="tel" placeholder="024 123 4567" required maxLength={30} {...invalid("phone")} /></div>
+      <div className="sm:col-span-2"><Label htmlFor="message">What kind of calls do you want to automate first? (optional)</Label><Input id="message" name="message" placeholder="Balance checks, PIN resets" maxLength={500} {...invalid("message")} /></div>
       {error && <p id="pilot-error" role="alert" className="text-sm font-semibold text-destructive sm:col-span-2">{error.message}</p>}
-      <Button type="submit" size="lg" className="sm:col-span-2" disabled={state === "sending"}>{state === "sending" ? "Sending" : "Request pilot"}</Button>
+      <Button type="submit" size="lg" className="sm:col-span-2" disabled={state === "sending"}>{state === "sending" ? "Sending…" : "Request Pilot Access"}</Button>
     </form>
   );
 }
