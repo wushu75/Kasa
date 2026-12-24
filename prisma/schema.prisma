@@ -48,7 +48,9 @@ model PilotRequest {
   organisation String
   email        String
   phone        String?
-  useCase      String
+  /// Only on requests from the first version of the form
+  useCase      String?
+  /// What kind of calls they want to automate first
   message      String?
   createdAt    DateTime @default(now())
 }

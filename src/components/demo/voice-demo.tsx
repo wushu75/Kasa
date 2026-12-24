@@ -1,26 +1,52 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, CircleHelp, KeyRound, Mic, PhoneOff, Play, Receipt, RotateCcw, Send, Square, Volume2, Wallet } from "lucide-react";
+import { ArrowUp, CircleCheck, CircleHelp, Hand, Headset, KeyRound, Mic, PhoneOff, Play, Receipt, RotateCcw, Send, Square, Volume2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { VoiceWeave } from "@/components/voice-weave";
+import type { TransferDetail } from "@/lib/dialogue";
 import { LANGUAGES, type LanguageId } from "@/lib/languages";
 import { greetingFor } from "@/lib/phrases";
-import { SCENARIOS, type ScenarioId } from "@/lib/scenarios";
+import { CONFIRM_ANSWERS, SCENARIOS, type ScenarioId } from "@/lib/scenarios";
 import { cn } from "@/lib/utils";
 import { TOPIC_LABELS } from "@/lib/topics";
 import { useCall, type Status } from "./use-call";
 
-const ICONS: Record<ScenarioId, typeof Wallet> = { balance: Wallet, send: Send, pin: KeyRound, status: Receipt };
+const ICONS: Record<ScenarioId, typeof Wallet> = { balance: Wallet, send: Send, pin: KeyRound, status: Receipt, agent: Headset, greeting: Hand };
 
 const STATUS_TEXT: Record<Status, string> = {
   idle: "Ready",
   listening: "Listening",
   transcribing: "Writing down what you said",
-  thinking: "Working on it",
+  thinking: "Kasa is thinking…",
   customer: "Sample caller speaking",
   speaking: "Kasa is answering",
 };
+
+const VOICE_TEXT = { natural: "Natural voice", device: "Preview voice from your device", english: "Voice preview in English", none: "Voice off: text only" };
+
+/** The facts of a transfer, so amount and name can be checked at a glance. */
+function TransferCard({ detail }: { detail: TransferDetail }) {
+  const receipt = detail.kind === "receipt";
+  const rows = [
+    ["To", detail.number ? `${detail.name}, ${detail.number}` : detail.name],
+    [receipt ? "New balance" : "Balance after", detail.balance],
+    ...(detail.ref ? [["Reference", detail.ref]] : []),
+  ];
+  return (
+    <div className="mt-3 rounded-md bg-secondary p-3.5 sm:min-w-72">
+      <p className="flex items-center gap-1.5 text-sm font-semibold text-forest">
+        {receipt && <CircleCheck aria-hidden className="size-4 text-leaf" />}{receipt ? "Money sent" : "Check before sending"}
+      </p>
+      <p className="mt-1 font-display text-2xl font-semibold">{detail.amount}</p>
+      <dl className="mt-2 grid gap-1 text-sm">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-4"><dt className="text-muted-foreground">{label}</dt><dd className="text-right font-semibold tabular-nums">{value}</dd></div>
+        ))}
+      </dl>
+    </div>
+  );
+}
 
 function CallTimer({ startedAt }: { startedAt: number | null }) {
   const [now, setNow] = useState(0);
@@ -42,6 +68,8 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
   const transcript = useRef<HTMLDivElement>(null);
   const greeting = greetingFor(language.id);
   const busy = status !== "idle";
+  const lastLine = lines.at(-1);
+  const confirming = !call.scenarioId && lastLine?.detail?.kind === "confirm" && (status === "idle" || status === "speaking");
   const inCall = lines.length > 0 || partial !== "" || busy;
 
   useEffect(() => {
@@ -60,6 +88,12 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
     });
   };
 
+  const changeAmount = () => {
+    call.interrupt();
+    setDraft("Make it GH₵");
+    input.current?.focus();
+  };
+
   const scenarioButtons = SCENARIOS.map((s) => {
     const Icon = ICONS[s.id];
     return (
@@ -67,7 +101,8 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
         key={s.id}
         type="button"
         onClick={() => void call.playScenario(s)}
-        className="group flex min-h-14 items-center gap-3 rounded-md border bg-card px-3 py-2.5 text-left transition-colors hover:border-leaf hover:bg-muted"
+        aria-pressed={call.scenarioId === s.id}
+        className="group flex min-h-14 items-center gap-3 rounded-md border bg-card px-3 py-2.5 text-left transition-colors hover:border-leaf hover:bg-muted aria-pressed:border-leaf aria-pressed:bg-secondary"
       >
         <Icon aria-hidden className="size-5 shrink-0 text-leaf" />
         <span className="min-w-0 flex-1">
@@ -147,6 +182,7 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
                     {line.english && showEnglish && (
                       <p className={cn("mt-1.5 border-t pt-1.5 text-sm", line.role === "customer" ? "border-black/15 text-accent-foreground/80" : "text-muted-foreground")}>{line.english}</p>
                     )}
+                    {line.detail && <TransferCard detail={line.detail} />}
                   </div>
                   <div className="mt-1 flex min-h-7 items-center gap-2 text-xs text-mist">
                     {line.role === "customer" && line.topic && <span>Understood as: {TOPIC_LABELS[line.topic]}</span>}
@@ -159,6 +195,19 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
                   </div>
                 </li>
               ))}
+              {confirming && (
+                <li className="flex flex-wrap gap-2">
+                  <Button variant="accent" onClick={() => call.send(CONFIRM_ANSWERS[language.id].yes)}>Yes, send it</Button>
+                  <Button variant="outlineInverse" onClick={changeAmount}>Change amount</Button>
+                  <Button variant="outlineInverse" onClick={() => call.send(CONFIRM_ANSWERS[language.id].no)}>Cancel</Button>
+                </li>
+              )}
+              {status === "thinking" && (
+                <li className="flex items-center gap-3 self-start rounded-lg rounded-bl-none bg-white/10 px-4 py-3" aria-hidden>
+                  <span className="flex gap-1">{[0, 1, 2].map((i) => <span key={i} className="size-2 animate-bounce rounded-full bg-gold" style={{ animationDelay: `${i * 150}ms` }} />)}</span>
+                  Kasa is thinking…
+                </li>
+              )}
               {partial && (
                 <li className="max-w-[88%] self-end rounded-lg rounded-br-none border border-gold/70 px-4 py-3 text-[1.0625rem] sm:max-w-[75%]" aria-hidden>
                   {partial}<span className="ml-1 inline-block h-4 w-0.5 animate-pulse bg-gold align-middle" />
@@ -172,6 +221,10 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
           <p role="alert" className="mx-4 mb-3 flex gap-2 rounded-md bg-white px-3 py-2.5 text-sm text-foreground sm:mx-6">
             <CircleHelp aria-hidden className="mt-0.5 size-4 shrink-0 text-clay" />{call.notice}
           </p>
+        )}
+
+        {status === "listening" && !speechReady && !language.browserTag && (
+          <p className="px-4 pb-3 text-sm text-mist sm:px-6">Your browser listens in English, so say it in English or mix. Kasa still answers in {language.name}.</p>
         )}
 
         <VoiceWeave level={call.level} rows={5} cell={11} idle={0.1} className="shrink-0" />
@@ -213,7 +266,7 @@ export function VoiceDemo({ initialLanguage, speechReady }: { initialLanguage: L
               ))}
             </div>
             <div className="ml-auto flex items-center gap-4">
-              {call.voice && <span>{call.voice === "natural" ? "Natural voice" : call.voice === "device" ? "Preview voice from your device" : "Voice off: text only"}</span>}
+              {call.voice && <span>{VOICE_TEXT[call.voice]}</span>}
               {language.id !== "eng" && (
                 <label className="flex min-h-9 cursor-pointer items-center gap-2">
                   <input type="checkbox" checked={showEnglish} onChange={(e) => setShowEnglish(e.target.checked)} className="size-4 accent-[var(--gold)]" />

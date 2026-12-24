@@ -1,13 +1,17 @@
 import type { Language } from "../languages";
 import { toSpeech } from "../money";
 
-/** natural: recorded or Khaya voice. device: the browser's own voice. none: nothing could speak it. */
-export type VoiceUsed = "natural" | "device" | "none";
+/**
+ * natural: recorded or Khaya voice. device: the browser's own voice. english: the browser's
+ * voice reading the English meaning. none: nothing could speak it.
+ */
+export type VoiceUsed = "natural" | "device" | "english" | "none";
 
 let context: AudioContext | null = null;
 let analyser: AnalyserNode | null = null;
 let stopCurrent: (() => void) | null = null;
 let deviceSpeaking = false;
+let devicePrimed = false;
 
 /** Call from a click or tap, so browsers allow sound later on. */
 export function unlockAudio() {
@@ -18,6 +22,13 @@ export function unlockAudio() {
     analyser.connect(context.destination);
   }
   if (context.state === "suspended") void context.resume();
+  if (!devicePrimed && "speechSynthesis" in window) {
+    // iOS only lets a page talk later if it first spoke during a tap.
+    devicePrimed = true;
+    const silent = new SpeechSynthesisUtterance(" ");
+    silent.volume = 0;
+    speechSynthesis.speak(silent);
+  }
   return context;
 }
 
@@ -76,17 +87,22 @@ async function playNatural(messageId: string, onStart?: () => void) {
   return true;
 }
 
-function deviceVoice() {
+type Speaker = "agent" | "customer";
+
+/** The best installed voices sound far more natural than the first in the list. */
+const quality = (v: SpeechSynthesisVoice) =>
+  (/natural|neural|premium|enhanced|siri/i.test(v.name) ? 2 : 0) + (/google|online/i.test(v.name) ? 1 : 0) - (/espeak|compact|eloquence/i.test(v.name) ? 2 : 0);
+
+/** West African English first, then other accents. The sample caller gets a second voice when there is one. */
+function deviceVoice(speaker: Speaker) {
   const voices = window.speechSynthesis?.getVoices() ?? [];
-  const prefer = ["en-GH", "en-NG", "en-ZA", "en-KE", "en-GB", "en"];
-  for (const tag of prefer) {
-    const match = voices.find((v) => v.lang.replace("_", "-").startsWith(tag));
-    if (match) return match;
-  }
-  return null;
+  const accents = ["en-GH", "en-NG", "en-KE", "en-ZA", "en-GB", "en"];
+  const rank = (v: SpeechSynthesisVoice) => accents.findIndex((a) => v.lang.replace("_", "-").startsWith(a));
+  const english = voices.filter((v) => rank(v) >= 0).sort((a, b) => rank(a) - rank(b) || quality(b) - quality(a));
+  return (speaker === "customer" && english.slice(1).find((v) => quality(v) >= 0)) || english[0] || null;
 }
 
-async function playDevice(text: string, onStart?: () => void) {
+async function playDevice(text: string, speaker: Speaker, onStart?: () => void) {
   if (!("speechSynthesis" in window)) return false;
   if (!speechSynthesis.getVoices().length) {
     await new Promise<void>((r) => {
@@ -94,7 +110,7 @@ async function playDevice(text: string, onStart?: () => void) {
       setTimeout(r, 400);
     });
   }
-  const voice = deviceVoice();
+  const voice = deviceVoice(speaker);
   if (!voice) return false;
   stopSpeaking();
   return new Promise<boolean>((resolve) => {
@@ -102,8 +118,14 @@ async function playDevice(text: string, onStart?: () => void) {
     speech.voice = voice;
     speech.lang = voice.lang;
     speech.rate = 0.95;
+    speech.pitch = speaker === "customer" ? 0.85 : 1;
     let started = false;
-    const guard = setTimeout(() => finish(started), 1500 + text.length * 130);
+    // Some browsers list voices that never start or never report the end.
+    const giveUp = () => {
+      speechSynthesis.cancel();
+      finish(started);
+    };
+    let guard = setTimeout(giveUp, 3000);
     const finish = (ok: boolean) => {
       clearTimeout(guard);
       deviceSpeaking = false;
@@ -117,6 +139,8 @@ async function playDevice(text: string, onStart?: () => void) {
     speech.onstart = () => {
       started = true;
       deviceSpeaking = true;
+      clearTimeout(guard);
+      guard = setTimeout(giveUp, 1500 + speech.text.length * 130);
       onStart?.();
     };
     speech.onend = () => finish(true);
@@ -126,10 +150,14 @@ async function playDevice(text: string, onStart?: () => void) {
   });
 }
 
+export type Spoken = { id: string; text: string; english?: string | null; role?: Speaker };
+
 /** Speaks a line and resolves when it has finished. */
-export async function speak(line: { id: string; text: string }, language: Language, onStart?: () => void): Promise<VoiceUsed> {
+export async function speak(line: Spoken, language: Language, onStart?: () => void): Promise<VoiceUsed> {
   if (await playNatural(line.id, onStart)) return "natural";
-  // An English voice reading Twi, Ga or Ewe is unintelligible, so only English and Pidgin fall back.
-  if (language.browserTag && (await playDevice(line.text, onStart))) return "device";
+  const speaker = line.role ?? "agent";
+  if (language.browserTag) return (await playDevice(line.text, speaker, onStart)) ? "device" : "none";
+  // An English voice reading Twi, Ga or Ewe is unintelligible, so it reads the meaning of Kasa's reply instead.
+  if (speaker === "agent" && line.english && (await playDevice(line.english, speaker, onStart))) return "english";
   return "none";
 }

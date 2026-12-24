@@ -30,7 +30,7 @@ export async function POST(request: Request) {
   const now = Date.now();
   const messages = {
     create: [
-      { role: "customer", text: turn.customer, english: source === "scenario" ? englishForSample(language, text) : null, source, createdAt: new Date(now) },
+      { role: "customer", text: turn.customer, english: englishForSample(language, text), source, createdAt: new Date(now) },
       { role: "agent", text: turn.reply.text, english: turn.reply.english, source: "agent", createdAt: new Date(now + 1) },
     ],
   };
@@ -44,5 +44,5 @@ export async function POST(request: Request) {
     const { id, text, english } = saved.messages.find((m) => m.role === role)!;
     return { id, text, english };
   };
-  return Response.json({ conversationId: saved.id, customer: pick("customer"), agent: pick("agent"), topic: turn.topic, outcome: turn.outcome });
+  return Response.json({ conversationId: saved.id, customer: pick("customer"), agent: pick("agent"), topic: turn.topic, outcome: turn.outcome, detail: turn.detail });
 }

@@ -4,12 +4,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { playbackLevel, speak, stopSpeaking, unlockAudio, type VoiceUsed } from "@/lib/client/audio";
 import { browserRecognitionAvailable, recogniseInBrowser, record } from "@/lib/client/recorder";
 import { getLanguage, type LanguageId } from "@/lib/languages";
-import type { Scenario } from "@/lib/scenarios";
+import type { TransferDetail } from "@/lib/dialogue";
+import type { Scenario, ScenarioId } from "@/lib/scenarios";
 
 export type Status = "idle" | "listening" | "transcribing" | "thinking" | "customer" | "speaking";
-export type Line = { id: string; role: "customer" | "agent"; text: string; english: string | null; topic?: string | null };
+export type Line = { id: string; role: "customer" | "agent"; text: string; english: string | null; topic?: string | null; detail?: TransferDetail | null };
 type Source = "typed" | "voice" | "scenario";
-type Reply = { conversationId: string; customer: Omit<Line, "role">; agent: Omit<Line, "role">; topic: string | null; outcome: string };
+type Reply = { conversationId: string; customer: Omit<Line, "role">; agent: Omit<Line, "role">; topic: string | null; outcome: string; detail: TransferDetail | null };
+
+/** Long enough to read "Kasa is thinking…", short enough to feel quick. */
+const THINKING_MS = 1100;
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -24,6 +28,8 @@ export function useCall(initialLanguage: LanguageId, speechReady: boolean) {
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
 
+  const [scenarioId, setScenarioId] = useState<ScenarioId | null>(null);
+
   const language = getLanguage(languageId);
   const conversationId = useRef<string | null>(null);
   /** Goes up whenever the current activity is interrupted; stale work checks it and stops. */
@@ -37,6 +43,7 @@ export function useCall(initialLanguage: LanguageId, speechReady: boolean) {
     stopSpeaking();
     setPartial("");
     setPlayingId(null);
+    setScenarioId(null);
     setStatus("idle");
     return run.current;
   }, []);
@@ -76,7 +83,8 @@ export function useCall(initialLanguage: LanguageId, speechReady: boolean) {
     setStartedAt((t) => t ?? Date.now());
     const pendingId = `pending-${token}-${text}`;
     if (source !== "scenario") setLines((l) => [...l, { id: pendingId, role: "customer", text, english: null }]);
-    setStatus("thinking");
+    setStatus(source === "scenario" ? "customer" : "thinking");
+    const thought = pause(THINKING_MS);
 
     const request = fetch("/api/converse", {
       method: "POST",
@@ -94,6 +102,7 @@ export function useCall(initialLanguage: LanguageId, speechReady: boolean) {
     } catch (error) {
       if (token !== run.current) return false;
       setLines((l) => l.filter((x) => x.id !== pendingId));
+      setScenarioId(null);
       setNotice(error instanceof Error && error.message ? error.message : "Kasa could not be reached. Check your connection and try again.");
       setStatus("idle");
       return false;
@@ -101,7 +110,7 @@ export function useCall(initialLanguage: LanguageId, speechReady: boolean) {
     if (token !== run.current) return false;
     conversationId.current = reply.conversationId;
     const customer: Line = { ...reply.customer, role: "customer", topic: reply.topic };
-    const agent: Line = { ...reply.agent, role: "agent" };
+    const agent: Line = { ...reply.agent, role: "agent", detail: reply.detail };
 
     if (source === "scenario") {
       setStatus("customer");
@@ -117,10 +126,10 @@ export function useCall(initialLanguage: LanguageId, speechReady: boolean) {
       setPartial("");
       setLines((l) => [...l, customer]);
       setStatus("thinking");
-      await pause(500);
+      await pause(THINKING_MS);
     } else {
       setLines((l) => l.map((x) => (x.id === pendingId ? customer : x)));
-      await pause(250);
+      await thought;
     }
     if (token !== run.current) return false;
 
@@ -147,11 +156,13 @@ export function useCall(initialLanguage: LanguageId, speechReady: boolean) {
     unlockAudio();
     reset();
     const token = run.current;
+    setScenarioId(scenario.id);
     for (const line of scenario.lines[languageId]) {
       if (!(await turn(line, "scenario", token))) return;
       await pause(350);
       if (token !== run.current) return;
     }
+    setScenarioId(null);
   }, [languageId, reset, turn]);
 
   const replay = useCallback(async (line: Line) => {
@@ -165,20 +176,16 @@ export function useCall(initialLanguage: LanguageId, speechReady: boolean) {
     unlockAudio();
     const token = interrupt();
     setNotice(null);
-    const inBrowser = !speechReady && language.browserTag && browserRecognitionAvailable();
+    const inBrowser = !speechReady && browserRecognitionAvailable();
     if (!speechReady && !inBrowser) {
-      setNotice(
-        language.browserTag
-          ? "This browser cannot recognise speech. Try Chrome, type your question, or play a sample call."
-          : `Kasa cannot listen in ${language.name} here yet, because no speech key is set. Type in ${language.name}, or play a sample call.`,
-      );
+      setNotice("This browser cannot recognise speech. Try Chrome, type your question, or play a sample call.");
       return;
     }
     try {
       let text: string;
       setStatus("listening");
       if (inBrowser) {
-        const session = recogniseInBrowser(language.browserTag!, (t) => token === run.current && setPartial(t));
+        const session = recogniseInBrowser(language.browserTag ?? "en-GH", (t) => token === run.current && setPartial(t));
         mic.current = session;
         text = await session.result;
       } else {
@@ -222,5 +229,5 @@ export function useCall(initialLanguage: LanguageId, speechReady: boolean) {
 
   const level = useCallback(() => mic.current?.level?.() ?? playbackLevel(), []);
 
-  return { language, status, lines, partial, notice, voice, playingId, startedAt, outcome, changeLanguage, send, playScenario, replay, listen, finishListening, interrupt, reset, level };
+  return { language, status, lines, partial, notice, voice, playingId, scenarioId, startedAt, outcome, changeLanguage, send, playScenario, replay, listen, finishListening, interrupt, reset, level };
 }

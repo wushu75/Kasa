@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import "dotenv/config";
 import { build } from "esbuild";
 
 /** Builds Kasa as one HTML file with no server: html/kasa.html */
@@ -13,7 +14,7 @@ execFileSync("npx", ["@tailwindcss/cli", "-i", "src/app/globals.css", "-o", css,
 const js = await build({
   entryPoints: [path.join(root, "standalone/main.tsx")],
   bundle: true, minify: true, write: false, format: "iife", target: "es2020", jsx: "automatic", charset: "utf8", legalComments: "none", logLevel: "error",
-  define: { "process.env.NODE_ENV": '"production"' },
+  define: { "process.env.NODE_ENV": '"production"', __PILOT_FORM_KEY__: JSON.stringify(process.env.PILOT_FORM_KEY?.trim() ?? "") },
   alias: { "next/link": path.join(root, "standalone/link.tsx") },
   tsconfig: path.join(root, "tsconfig.json"),
 });

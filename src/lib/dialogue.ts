@@ -1,3 +1,4 @@
+import { contactNumber, matchContact } from "./contacts";
 import type { LanguageId } from "./languages";
 import { formatCedis } from "./money";
 import { bareName, detectAnswer, detectIntent, extractAmount, extractPhone, extractRecipient, redactPin } from "./nlu";
@@ -19,6 +20,9 @@ export function initialState(): DialogueState {
   return { balance: 1284.5, last: { amount: 150, name: "Kofi Asante", ref: "KS-4821-0937" }, misses: 0, pending: null };
 }
 
+/** Facts behind a money reply, shown on screen as a card under the words. */
+export type TransferDetail = { kind: "confirm" | "receipt"; amount: string; name: string; number: string | null; balance: string; ref: string | null };
+
 export type Turn = {
   /** What the customer said, with any PIN removed */
   customer: string;
@@ -26,18 +30,20 @@ export type Turn = {
   state: DialogueState;
   topic: Topic | null;
   outcome: Outcome;
+  detail: TransferDetail | null;
 };
 
 export function respond(raw: string, language: LanguageId, previous: DialogueState, newRef: () => string): Turn {
   const { text, redacted } = redactPin(raw, previous.pending?.kind === "pin");
   let state: DialogueState = { ...previous };
 
-  const turn = (key: PhraseKey, vars: PhraseVars, topic: Topic | null, outcome: Outcome): Turn => ({
+  const turn = (key: PhraseKey, vars: PhraseVars, topic: Topic | null, outcome: Outcome, detail: TransferDetail | null = null): Turn => ({
     customer: text,
     reply: say(key, language, vars),
     state,
     topic,
     outcome,
+    detail,
   });
 
   if (redacted) return turn("pinWarning", {}, "pin", "open");
@@ -46,7 +52,10 @@ export function respond(raw: string, language: LanguageId, previous: DialogueSta
   const answer = detectAnswer(text, language);
   const pending = previous.pending;
 
-  const transfer = (amount: number | null, name: string | null): Turn => {
+  const balanceAfter = (amount: number) => Math.round((state.balance - amount) * 100) / 100;
+
+  const transfer = (amount: number | null, heard: string | null): Turn => {
+    const name = heard && matchContact(heard);
     state = { ...state, misses: 0, pending: { kind: "send", amount, name } };
     if (!name) return turn("askRecipient", {}, "send", "open");
     if (!amount) return turn("askAmount", { name }, "send", "open");
@@ -54,7 +63,8 @@ export function respond(raw: string, language: LanguageId, previous: DialogueSta
       state = { ...state, pending: null };
       return turn("insufficient", { amount: formatCedis(amount), balance: formatCedis(state.balance) }, "send", "resolved");
     }
-    return turn("confirmSend", { amount: formatCedis(amount), name }, "send", "open");
+    const detail = { kind: "confirm" as const, amount: formatCedis(amount), name, number: contactNumber(name), balance: formatCedis(balanceAfter(amount)), ref: null };
+    return turn("confirmSend", { amount: detail.amount, name }, "send", "open", detail);
   };
 
   if (pending?.kind === "pin" && answer && intent !== "agent") {
@@ -74,9 +84,10 @@ export function respond(raw: string, language: LanguageId, previous: DialogueSta
     if (newAmount || newName) return transfer(newAmount ?? amount, newName ?? name);
     if (amount && name && answer === "yes") {
       const ref = newRef();
-      const balance = Math.round((state.balance - amount) * 100) / 100;
+      const balance = balanceAfter(amount);
       state = { balance, last: { amount, name, ref }, misses: 0, pending: null };
-      return turn("sent", { amount: formatCedis(amount), name, balance: formatCedis(balance) }, "send", "resolved");
+      const detail = { kind: "receipt" as const, amount: formatCedis(amount), name, number: contactNumber(name), balance: formatCedis(balance), ref };
+      return turn("sent", { amount: detail.amount, name, balance: detail.balance }, "send", "resolved", detail);
     }
     if (!name && (!intent || intent === "send")) {
       const guess = extractPhone(text) ?? bareName(text);

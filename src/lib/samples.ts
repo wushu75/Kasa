@@ -6,6 +6,8 @@ let seed = 57;
 const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 const pick = <T,>(items: T[]) => items[Math.floor(random() * items.length)];
 
+/** Dashboard samples add their own hand-overs below, so these are the calls Kasa finishes itself. */
+const CALLS = SCENARIOS.filter((s) => s.id !== "agent" && s.id !== "greeting");
 const MIX: LanguageId[] = ["twi", "twi", "twi", "twi", "pcm", "pcm", "pcm", "eng", "eng", "gaa", "gaa", "ewe", "ewe", "fat", "fat"];
 const HANDOFF: Record<LanguageId, string> = { twi: "Mepɛ customer care.", fat: "Mepɛ customer care.", gaa: "Miitao customer care.", ewe: "Medi customer care.", pcm: "Abeg, I wan talk to person.", eng: "Please let me speak to a person." };
 
@@ -15,7 +17,7 @@ export function sampleCalls(count = 48) {
   const now = Date.now();
   return Array.from({ length: count }, () => {
     const language = pick(MIX);
-    const scenario = pick(SCENARIOS);
+    const scenario = pick(CALLS);
     const kind = random();
     const lines = [...scenario.lines[language]];
     if (kind < 0.12) lines.splice(1, lines.length, HANDOFF[language]);
